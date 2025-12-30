@@ -30,11 +30,34 @@ def find_auctions_for_item(auction_data: dict, item_id: int) -> list[dict]:
         if auction["item"]["id"] == item_id:
             res.append(auction)
 
+def get_local_realm_name(realm_data: dict) -> str:
+    """
+    Returns the name of the realm in the local language.
+    This is useful, because when you choose the realm to make your character the game shows it in its native language.
+    """
+    locale = realm_data["locale"]
+    # The underscore is sometimes missing in the locale string.
+    if "_" not in locale:
+        locale = locale[:2] + "_" + locale[2:]
+
+    # Try to get the exact locale first
+    if locale in realm_data["name"]:
+        return realm_data["name"][locale]
+    
+    # Fall back to language only, not dialect 
+    language = locale.split("_")[0]
+    for key in realm_data["name"].keys():
+        if key.startswith(language):
+            return realm_data["name"][key]
+        
+    # Fall back to en_US
+    return realm_data["name"]["en_US"]
+
 def compile_auction_results(api: BnetApi, region: Region, item_id: int, item_name: str, connected_realms: list[dict]) -> list[dict]:
 
     result = []
     for connected_realm in connected_realms:
-        realm_names = [realm["name"]["en_US"] for realm in connected_realm["realms"]]
+        realm_names = [get_local_realm_name(realm) for realm in connected_realm["realms"]]
         logging.info(f"Loading auction data for connected realm {realm_names}.")
         id = connected_realm["id"]
         all_auctions = api.get_auctions(region=region, connected_realm_id=id)
@@ -49,7 +72,7 @@ def compile_auction_results(api: BnetApi, region: Region, item_id: int, item_nam
 
         # Find the cheapest entry for bid and buyout.
         # Note that not every auction has a bid value.
-        cheapest_by_buyout = sorted(auctions, key=lambda x: x["buyout"])[0]
+        cheapest_by_buyout = sorted(auctions, key=lambda x: x.get("buyout", 1e20))[0]
         cheapest_by_bid = sorted(auctions, key=lambda x: x.get("bid", 1e20))[0]
 
         # Combine that price data into a row for our result table.
@@ -58,27 +81,17 @@ def compile_auction_results(api: BnetApi, region: Region, item_id: int, item_nam
         bid = cheapest_by_bid.get("bid")
         buyout = cheapest_by_buyout["buyout"]
         bid_str = format_gold_value(bid) if bid else None 
-        buyout_str = format_gold_value(buyout)
+        buyout_str = format_gold_value(buyout) if buyout else None
         for realm in realm_names:
             result.append({
                 "Realm": realm,
                 "Buyout": buyout_str,
                 "Bid": bid_str,
+                "Language": connected_realm["realms"][0]["category"]["en_US"],
                 "_bid": bid,
                 "_buyout": buyout,
             })
 
-    return result
-
-def process_item_search_result(result: list[dict], item_name: str) -> list[dict]:
-    
-    result = []
-    for match in exact_matches:
-        result.append({
-            "name": match["data"]["name"]["en_US"],
-            "id": match["data"]["id"],
-            "level": match["data"].get("level"),
-        })
     return result
 
 def find_item(api: BnetApi, region: Region, item: str) -> tuple[int, str]:
@@ -172,5 +185,5 @@ def main() -> None:
 
     # Present the final price table to the user.
     print(f"Prices for '{item_name}' ({item_id})")
-    print("Please note that the data only updates roughly every hour.")
+    print("Please note that the data only updates roughly every hour.\n")
     print(tabulate(auctions, headers="keys"))
