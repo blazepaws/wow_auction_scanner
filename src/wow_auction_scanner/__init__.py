@@ -6,6 +6,7 @@ import logging
 import argparse
 from typing import get_args
 from tabulate import tabulate
+from difflib import SequenceMatcher
 
 def format_gold_value(value: int) -> str:
     """Prices are given as an integer and need to be converted into gold silver and copper to be useful."""
@@ -113,7 +114,10 @@ def find_item(api: BnetApi, region: Region, item: str) -> tuple[int, str]:
         if len(exact_matches) == 0:
             print("No item found matching this name.")
             if possible_matches:
-                print(f"Did you mean any of these?\n{possible_matches}")
+                sorted_matches = sorted(possible_matches, key=lambda x: SequenceMatcher(None, item, x).ratio(), reverse=True)
+                print(f"Did you mean any of these?\n")
+                for match in sorted_matches[:20]:
+                    print(match)
             exit(0)
 
         # Multiple items share the same name, the user has to provide an item ID in this case.
