@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 from pathlib import Path
 from dataclasses import dataclass
+from time import sleep
 import json
 import logging
 import os
@@ -70,7 +71,7 @@ class BnetApi:
                 }
             )
             if not realm_response.ok:
-                raise RuntimeError(f"Failed to fetch realm '{url}'.\n{response.text}")
+                raise RuntimeError(f"Failed to fetch realm '{url}'.\n{realm_response.text}")
             result.append(realm_response.json())
         self.cache.set(f"realm-list,{region}", result, expire=CACHE_EXPIRY_ONE_DAY)
         return result
@@ -100,9 +101,9 @@ class BnetApi:
         )
         # Handle rate limiting.
         if response.status_code == 429:
-            logging.warn("Hit API rate limit. Waiting and retrying...")
+            logging.warning("Hit API rate limit. Waiting and retrying...")
             sleep(30.0)
-            return get_auctions(region, connected_realm_id, force_refresh)
+            return self.get_auctions(region, connected_realm_id, force_refresh)
 
         if not response.ok:
             raise RuntimeError(f"Failed to fetch auctions for realm {region}-{connected_realm_id}.\n{response.text}")
@@ -180,9 +181,9 @@ class BnetApi:
         )
         # Handle rate limiting.
         if response.status_code == 429:
-            logging.warn("Hit API rate limit. Waiting and retrying...")
+            logging.warning("Hit API rate limit. Waiting and retrying...")
             sleep(30.0)
-            return get_auctions(region, connected_realm_id, force_refresh)
+            return self.get_item(region, id, force_refresh)
 
         if not response.ok:
             raise RuntimeError(f"Failed to fetch item data for {id}.\n{response.text}")
